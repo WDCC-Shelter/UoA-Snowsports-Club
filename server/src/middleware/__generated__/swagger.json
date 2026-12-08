@@ -1800,7 +1800,7 @@
 				"type": "object",
 				"additionalProperties": false
 			},
-			"Pick_MapPin.uploader_id-or-safe_search_": {
+			"Pick_MapPin.uploader_id-or-safe_search-or-moderation_error_": {
 				"properties": {
 					"uploader_id": {
 						"type": "string",
@@ -1809,6 +1809,10 @@
 					"safe_search": {
 						"$ref": "#/components/schemas/SafeSearchResult",
 						"description": "The automatic check's results, shown to admins when reviewing flagged pins"
+					},
+					"moderation_error": {
+						"type": "string",
+						"description": "Why the automatic check last failed, shown to admins when it gave up"
 					}
 				},
 				"required": [
@@ -1823,7 +1827,7 @@
 						"$ref": "#/components/schemas/OwnMapPin"
 					},
 					{
-						"$ref": "#/components/schemas/Pick_MapPin.uploader_id-or-safe_search_"
+						"$ref": "#/components/schemas/Pick_MapPin.uploader_id-or-safe_search-or-moderation_error_"
 					}
 				],
 				"description": "A pin as shown to admins, which includes who uploaded it and the results of\nthe automatic check for moderation"

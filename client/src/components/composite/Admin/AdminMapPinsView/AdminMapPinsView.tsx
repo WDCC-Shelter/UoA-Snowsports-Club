@@ -102,6 +102,12 @@ const AdminMapPinsView = ({
                     {describeSafeSearch(pin.safe_search)}
                   </span>
                 )}
+                {!pin.safe_search && pin.moderation_error && (
+                  <span className="text-red text-xs">
+                    The automatic check couldn&apos;t check this photo, please
+                    review it yourself
+                  </span>
+                )}
                 <span className="text-gray-4 break-all text-xs">
                   Uploaded by {pin.uploader_id}
                 </span>

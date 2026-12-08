@@ -90,6 +90,16 @@ export interface MapPin {
    */
   safe_search?: SafeSearchResult
   /**
+   * How many times the automatic check has been started for this pin. Counted
+   * before each check so the number of (billable) checks per pin is capped even
+   * if a later step keeps failing.
+   */
+  moderation_attempts?: number
+  /**
+   * Why the automatic check last failed, shown to admins when it gave up
+   */
+  moderation_error?: string
+  /**
    * When an admin last edited the pin
    */
   edited_at?: Timestamp

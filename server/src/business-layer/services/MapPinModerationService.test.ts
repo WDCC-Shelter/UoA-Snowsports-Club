@@ -4,7 +4,9 @@ import MapPinService from "data-layer/services/MapPinService"
 import { Timestamp } from "firebase-admin/firestore"
 import { cleanFirestore } from "test-config/TestUtils"
 import MapPinImageService from "./MapPinImageService"
-import MapPinModerationService from "./MapPinModerationService"
+import MapPinModerationService, {
+  MAX_MODERATION_ATTEMPTS
+} from "./MapPinModerationService"
 
 const mapPinService = new MapPinService()
 const imageService = new MapPinImageService()
@@ -70,7 +72,13 @@ describe("MapPinModerationService", () => {
       fakeCheck
     ).moderatePendingPins()
 
-    expect(summary).toEqual({ approved: 1, flagged: 1, removed: 1, failed: 0 })
+    expect(summary).toEqual({
+      approved: 1,
+      flagged: 1,
+      removed: 1,
+      failed: 0,
+      gaveUp: 0
+    })
 
     const approved = await mapPinService.getMapPinById("clean-pin")
     expect(approved?.moderation_status).toBe("approved")
@@ -98,7 +106,13 @@ describe("MapPinModerationService", () => {
     ).moderatePendingPins()
 
     expect(fakeCheck).not.toHaveBeenCalled()
-    expect(summary).toEqual({ approved: 0, flagged: 0, removed: 0, failed: 0 })
+    expect(summary).toEqual({
+      approved: 0,
+      flagged: 0,
+      removed: 0,
+      failed: 0,
+      gaveUp: 0
+    })
   })
 
   it("leaves pins pending when checking fails, so they are retried", async () => {
@@ -110,11 +124,79 @@ describe("MapPinModerationService", () => {
       fakeCheck
     ).moderatePendingPins()
 
-    expect(summary).toEqual({ approved: 1, flagged: 0, removed: 0, failed: 1 })
-    expect(
-      (await mapPinService.getMapPinById("broken-pin"))?.moderation_status
-    ).toBe("pending")
+    expect(summary).toEqual({
+      approved: 1,
+      flagged: 0,
+      removed: 0,
+      failed: 1,
+      gaveUp: 0
+    })
+    const broken = await mapPinService.getMapPinById("broken-pin")
+    expect(broken?.moderation_status).toBe("pending")
+    expect(broken?.moderation_attempts).toBe(1)
+    expect(broken?.moderation_error).toBe("Vision unavailable")
     consoleError.mockRestore()
+  })
+
+  it("gives up after the last attempt and sends the pin to admins", async () => {
+    await seedPin("broken-pin", "broken-image")
+    const consoleError = jest.spyOn(console, "error").mockImplementation()
+    const consoleWarn = jest.spyOn(console, "warn").mockImplementation()
+    const service = new MapPinModerationService(fakeCheck)
+
+    for (let run = 1; run < MAX_MODERATION_ATTEMPTS; run++) {
+      expect((await service.moderatePendingPins()).failed).toBe(1)
+    }
+    expect(await service.moderatePendingPins()).toEqual({
+      approved: 0,
+      flagged: 0,
+      removed: 0,
+      failed: 0,
+      gaveUp: 1
+    })
+
+    const pin = await mapPinService.getMapPinById("broken-pin")
+    expect(pin?.moderation_status).toBe("flagged")
+    expect(pin?.moderation_error).toBe("Vision unavailable")
+
+    // No longer pending, so it's never checked again
+    await service.moderatePendingPins()
+    expect(fakeCheck).toHaveBeenCalledTimes(MAX_MODERATION_ATTEMPTS)
+    consoleError.mockRestore()
+    consoleWarn.mockRestore()
+  })
+
+  it("never checks a pin that has used up its attempts", async () => {
+    // i.e the last attempt's failure couldn't be recorded
+    await seedPin("stuck-pin", "clean-image", {
+      moderation_attempts: MAX_MODERATION_ATTEMPTS
+    })
+    const consoleWarn = jest.spyOn(console, "warn").mockImplementation()
+
+    const summary = await new MapPinModerationService(
+      fakeCheck
+    ).moderatePendingPins()
+
+    expect(fakeCheck).not.toHaveBeenCalled()
+    expect(summary.gaveUp).toBe(1)
+    expect(
+      (await mapPinService.getMapPinById("stuck-pin"))?.moderation_status
+    ).toBe("flagged")
+    consoleWarn.mockRestore()
+  })
+
+  it("clears an earlier failure once a check succeeds", async () => {
+    await seedPin("flaky-pin", "clean-image", {
+      moderation_attempts: 1,
+      moderation_error: "Vision unavailable"
+    })
+
+    await new MapPinModerationService(fakeCheck).moderatePendingPins()
+
+    const pin = await mapPinService.getMapPinById("flaky-pin")
+    expect(pin?.moderation_status).toBe("approved")
+    expect(pin?.moderation_attempts).toBe(2)
+    expect(pin?.moderation_error).toBeUndefined()
   })
 
   it("checks at most the given number of pins per run", async () => {

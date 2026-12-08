@@ -683,14 +683,14 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "Pick_MapPin.uploader_id-or-safe_search_": {
+    "Pick_MapPin.uploader_id-or-safe_search-or-moderation_error_": {
         "dataType": "refAlias",
-        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"uploader_id":{"dataType":"string","required":true},"safe_search":{"ref":"SafeSearchResult"}},"validators":{}},
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"uploader_id":{"dataType":"string","required":true},"safe_search":{"ref":"SafeSearchResult"},"moderation_error":{"dataType":"string"}},"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "AdminMapPin": {
         "dataType": "refAlias",
-        "type": {"dataType":"intersection","subSchemas":[{"ref":"OwnMapPin"},{"ref":"Pick_MapPin.uploader_id-or-safe_search_"}],"validators":{}},
+        "type": {"dataType":"intersection","subSchemas":[{"ref":"OwnMapPin"},{"ref":"Pick_MapPin.uploader_id-or-safe_search-or-moderation_error_"}],"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "GetFlaggedMapPinsResponse": {

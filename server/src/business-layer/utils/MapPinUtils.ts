@@ -40,5 +40,6 @@ export const toAdminMapPin = (
 ): AdminMapPin => ({
   ...toOwnMapPin(pin),
   uploader_id: pin.uploader_id,
-  ...(pin.safe_search && { safe_search: pin.safe_search })
+  ...(pin.safe_search && { safe_search: pin.safe_search }),
+  ...(pin.moderation_error && { moderation_error: pin.moderation_error })
 })

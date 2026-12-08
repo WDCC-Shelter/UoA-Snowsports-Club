@@ -78,6 +78,25 @@ describe("AdminMapPinsView", () => {
       expect(screen.getByText("Hidden, needs review")).toBeInTheDocument()
     })
 
+    it("says when a pin needs review because the check failed", () => {
+      const failed: AdminMapPin = {
+        ...pin,
+        id: "failed-1",
+        moderation_status: "flagged",
+        moderation_error: "Vision unavailable"
+      }
+      render(
+        <AdminMapPinsView
+          pins={[]}
+          flaggedPins={[failed]}
+          onDelete={jest.fn()}
+        />
+      )
+      expect(
+        screen.getByText(/couldn.t check this photo, please review it yourself/)
+      ).toBeInTheDocument()
+    })
+
     it("approves flagged pins", () => {
       const onApprove = jest.fn()
       render(

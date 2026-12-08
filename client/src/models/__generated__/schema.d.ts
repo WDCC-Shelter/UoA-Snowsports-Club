@@ -1007,17 +1007,19 @@ export interface components {
       spoof: components["schemas"]["SafeSearchLikelihood"];
     };
     /** @description From T, pick a set of properties whose keys are in the union K */
-    "Pick_MapPin.uploader_id-or-safe_search_": {
+    "Pick_MapPin.uploader_id-or-safe_search-or-moderation_error_": {
       /** @description The uid of the member who uploaded the pin. **Never** exposed publicly. */
       uploader_id: string;
       /** @description The automatic check's results, shown to admins when reviewing flagged pins */
       safe_search?: components["schemas"]["SafeSearchResult"];
+      /** @description Why the automatic check last failed, shown to admins when it gave up */
+      moderation_error?: string;
     };
     /**
      * @description A pin as shown to admins, which includes who uploaded it and the results of
      * the automatic check for moderation
      */
-    AdminMapPin: components["schemas"]["OwnMapPin"] & components["schemas"]["Pick_MapPin.uploader_id-or-safe_search_"];
+    AdminMapPin: components["schemas"]["OwnMapPin"] & components["schemas"]["Pick_MapPin.uploader_id-or-safe_search-or-moderation_error_"];
     GetFlaggedMapPinsResponse: {
       error?: string;
       message?: string;

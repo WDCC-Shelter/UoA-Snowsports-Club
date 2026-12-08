@@ -11,11 +11,29 @@ import SafeSearchService from "./SafeSearchService"
  */
 export const MAX_PINS_PER_RUN = 50
 
+/**
+ * How many times a pin's photo is checked before giving up and sending it to
+ * admins to review. Caps the (billable) checks per pin if something keeps failing.
+ */
+export const MAX_MODERATION_ATTEMPTS = 3
+
+/**
+ * Error messages are stored on the pin, so keep them short
+ */
+const MAX_ERROR_LENGTH = 300
+
 export type ModerationRunSummary = {
   approved: number
   flagged: number
   removed: number
+  /**
+   * Failed, and will be retried on a later run
+   */
   failed: number
+  /**
+   * Failed for the last allowed time, so flagged for an admin to review
+   */
+  gaveUp: number
 }
 
 type CheckImage = (image: Buffer) => Promise<SafeSearchResult>
@@ -42,12 +60,35 @@ export default class MapPinModerationService {
       approved: 0,
       flagged: 0,
       removed: 0,
-      failed: 0
+      failed: 0,
+      gaveUp: 0
     }
     const pins = await this.mapPinService.getPendingMapPins(limit)
 
     // One at a time, as volume is low and it keeps memory use small
     for (const pin of pins) {
+      const attempts = (pin.moderation_attempts ?? 0) + 1
+
+      // Normally flagged when the last attempt fails, this catches pins where
+      // recording that failure didn't work
+      if (attempts > MAX_MODERATION_ATTEMPTS) {
+        await this.giveUp(pin.id, "Gave up after too many attempts", summary)
+        continue
+      }
+
+      try {
+        // Counted before checking, so a pin can't be checked again and again
+        // if something after the check keeps failing
+        await this.mapPinService.setModerationAttempts(pin.id, attempts)
+      } catch (e) {
+        console.error(
+          `[map-pin-moderation] failed to start checking pin ${pin.id}`,
+          e
+        )
+        summary.failed++
+        continue
+      }
+
       try {
         const [image] = await storage.bucket().file(pin.image_path).download()
         const result = await this.checkImage(image)
@@ -81,11 +122,46 @@ export default class MapPinModerationService {
             break
         }
       } catch (e) {
-        // Left as pending so it's retried on the next run
-        console.error(`[map-pin-moderation] failed to check pin ${pin.id}`, e)
-        summary.failed++
+        const message = (e instanceof Error ? e.message : String(e)).slice(
+          0,
+          MAX_ERROR_LENGTH
+        )
+        console.error(
+          `[map-pin-moderation] failed to check pin ${pin.id} (attempt ${attempts} of ${MAX_MODERATION_ATTEMPTS})`,
+          e
+        )
+
+        if (attempts >= MAX_MODERATION_ATTEMPTS) {
+          await this.giveUp(pin.id, message, summary)
+        } else {
+          // Left as pending so it's retried on a later run
+          await this.mapPinService
+            .recordModerationFailure(pin.id, message, false)
+            .catch(() => {})
+          summary.failed++
+        }
       }
     }
     return summary
+  }
+
+  /**
+   * Stops checking a pin and hides it until an admin reviews it
+   */
+  private async giveUp(
+    id: string,
+    error: string,
+    summary: ModerationRunSummary
+  ) {
+    try {
+      await this.mapPinService.recordModerationFailure(id, error, true)
+      console.warn(
+        `[map-pin-moderation] gave up checking pin ${id}, flagged for admin review`
+      )
+      summary.gaveUp++
+    } catch (e) {
+      console.error(`[map-pin-moderation] failed to flag pin ${id}`, e)
+      summary.failed++
+    }
   }
 }

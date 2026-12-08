@@ -290,7 +290,38 @@ class MapPinService {
     return await FirestoreCollections.mapPins.doc(id).update({
       moderation_status: status,
       moderated_at: Timestamp.now(),
+      // Clear any earlier failure, now that the pin has been checked or reviewed
+      moderation_error: FieldValue.delete(),
       ...(safeSearch && { safe_search: safeSearch })
+    })
+  }
+
+  /**
+   * Records that the automatic check is about to run for a pin
+   *
+   * @param attempts the new total number of attempts
+   */
+  public async setModerationAttempts(id: string, attempts: number) {
+    return await FirestoreCollections.mapPins
+      .doc(id)
+      .update({ moderation_attempts: attempts })
+  }
+
+  /**
+   * Records why the automatic check failed. If `giveUp` is set, the pin is also
+   * flagged so an admin reviews it instead of it being checked again.
+   */
+  public async recordModerationFailure(
+    id: string,
+    error: string,
+    giveUp: boolean
+  ) {
+    return await FirestoreCollections.mapPins.doc(id).update({
+      moderation_error: error,
+      ...(giveUp && {
+        moderation_status: "flagged" as const,
+        moderated_at: Timestamp.now()
+      })
     })
   }
 

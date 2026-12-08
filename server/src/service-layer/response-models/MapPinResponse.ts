@@ -28,7 +28,7 @@ export type OwnMapPin = PublicMapPin & {
  * the automatic check for moderation
  */
 export type AdminMapPin = OwnMapPin &
-  Pick<MapPin, "uploader_id" | "safe_search">
+  Pick<MapPin, "uploader_id" | "safe_search" | "moderation_error">
 
 export interface GetMapPinsResponse extends CommonResponse {
   data?: PublicMapPin[]

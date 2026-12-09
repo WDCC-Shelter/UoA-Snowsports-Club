@@ -1,0 +1,55 @@
+name: Infra Drift Check
+
+# Weekly plan of every root. Fails if anything has drifted from the code or
+# if a credential has expired, and GitHub emails you about the failed run.
+#
+# GitHub disables scheduled workflows in public repos after 60 days with no
+# commits. It emails a warning first. After a long break, re-enable this
+# workflow under Actions (see infra/README.md).
+
+on:
+  schedule:
+    - cron: "0 20 * * 0" # Sunday 20:00 UTC = Monday morning NZ time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  drift:
+    name: Drift (${{ matrix.env }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [shared, staging, prod]
+    defaults:
+      run:
+        working-directory: infra/envs/${{ matrix.env }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/ci-actions/terraform-setup
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_PLAN_SA }}
+
+      - run: terraform init -input=false
+
+      - name: Plan
+        run: |
+          set +e
+          terraform plan -input=false -lock=false -no-color -detailed-exitcode > plan.txt 2>&1
+          code=$?
+          cat plan.txt
+          {
+            echo "### Drift: ${{ matrix.env }}"
+            echo '```'
+            tail -c 60000 plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -eq 2 ]; then
+            echo "::error::Drift detected in ${{ matrix.env }}: live infrastructure no longer matches the code."
+          fi
+          exit "$code"

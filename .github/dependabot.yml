@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Terraform providers. Updates both the version pins and .terraform.lock.hcl.
+  # Dependabot does not bump infra/.terraform-version; do that by hand
+  # (see infra/README.md).
+  - package-ecosystem: terraform
+    directories:
+      - /infra/bootstrap
+      - /infra/envs/*
+    schedule:
+      interval: monthly
+    groups:
+      terraform-providers:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(infra)"

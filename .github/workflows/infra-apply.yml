@@ -1,0 +1,77 @@
+name: Infra Apply
+
+# Run manually after the PR is merged. The first job shows the plan; the
+# second job waits for approval on the `infra-apply` environment, then plans
+# again and applies. Read the first job's summary before approving.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Terraform root to apply"
+        type: choice
+        options: [shared, staging, prod]
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: infra-apply-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/envs/${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/ci-actions/terraform-setup
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_PLAN_SA }}
+
+      - run: terraform init -input=false
+
+      - name: Plan
+        run: |
+          set -o pipefail
+          terraform plan -input=false -lock=false -no-color | tee plan.txt
+
+      - name: Write plan to job summary
+        if: always()
+        run: |
+          {
+            echo "### Plan to be applied: ${{ inputs.environment }}"
+            echo '```'
+            tail -c 60000 plan.txt 2>/dev/null || echo "(no plan output)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: Apply (${{ inputs.environment }})
+    needs: [plan]
+    runs-on: ubuntu-latest
+    environment: infra-apply
+    defaults:
+      run:
+        working-directory: infra/envs/${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/ci-actions/terraform-setup
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_APPLY_SA }}
+
+      - run: terraform init -input=false
+
+      # Plan files can contain secret values and this repo is public, so the
+      # plan isn't passed between jobs as an artifact. Re-plan here instead.
+      - run: terraform plan -input=false -out=tfplan
+      - run: terraform apply -input=false tfplan

@@ -26,6 +26,49 @@ Firestore, Storage buckets, the state bucket, the OCI instance and its IP use
 `prevent_destroy`. If a plan ever wants to replace one of these, stop and
 work out why rather than removing the guard.
 
+## What is managed
+
+### GCP / Firebase (`modules/gcp-firebase`, used by `envs/staging` and `envs/prod`)
+
+| | Staging (`uasc-ceebc`) | Prod (`uasc-prod`) |
+| --- | --- | --- |
+| Region | `australia-southeast1` | `australia-southeast1` |
+| Firestore | `(default)`, native mode, delete protection on | same |
+| Storage bucket | `uasc-ceebc.appspot.com` | `uasc-prod.firebasestorage.app` (CORS for `https://uasc.co.nz`) |
+| Web app | `react-frontend` | `UASC-PROD` |
+| Hosting site | `uasc-ceebc` (staging client) | `uasc-prod` (unused; prod is on Cloudflare Pages) |
+| Server service account | `firebase-adminsdk-jmorn` | `firebase-adminsdk-7bnao` |
+| Hosting deploy service account | `github-action-613625583` | `github-action-uasc-prod` (probably unused) |
+
+Plus the APIs the app relies on (Vision, Sheets, Firebase, etc.), and the
+project roles of the two service accounts.
+
+**Rules are deployed by Terraform.** `firestore.rules` and `storage.rules` at
+the repo root are the source of truth (the emulators read the same files).
+Don't run `firebase deploy --only firestore:rules` or `storage`. Edit the
+file and apply instead, or the next drift check will flag it. Every rules
+change shows as a release "must be replaced". That's a provider limitation,
+and it leaves a few seconds without a release. Firestore rules deny all
+client access anyway, and Storage download URLs with tokens bypass rules, so
+in practice nothing notices.
+
+**Not managed** (on purpose):
+
+- **Firebase Auth settings** (sign-in methods, authorized domains, email
+  templates). Both projects are on plain Firebase Auth. The Terraform
+  resource (`google_identity_platform_config`) would upgrade them to
+  Identity Platform, which can't be undone and is priced differently.
+  Change these in the Firebase console.
+- **Human IAM members and Google-managed service agents.** Roles are
+  added with non-authoritative `google_project_iam_member`, so nothing
+  else is removed.
+- **Service account keys.** The server's `GOOGLE_SERVICE_ACCOUNT_JSON` and
+  the hosting deploy key are created and rotated by hand.
+- **App Engine leftovers** such as `staging.uasc-ceebc.appspot.com`.
+
+`envs/*/imports.tf` records how the existing resources were adopted. Once
+applied the blocks do nothing, and they can be deleted.
+
 ## CI
 
 | Workflow | When | What |

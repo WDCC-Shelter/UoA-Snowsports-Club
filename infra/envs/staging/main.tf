@@ -4,18 +4,17 @@ module "firebase" {
   project_id = var.project_id
   region     = var.region
 
+  # iam, iamcredentials, sts, storage, serviceusage and cloudresourcemanager
+  # are enabled by infra/bootstrap in this project, so they are not repeated.
   apis = [
     "firebase.googleapis.com",
     "firebasehosting.googleapis.com",
     "firebaserules.googleapis.com",
     "firebasestorage.googleapis.com",
     "firestore.googleapis.com",
-    "iam.googleapis.com",
-    "iamcredentials.googleapis.com",
     "identitytoolkit.googleapis.com",
     "securetoken.googleapis.com",
     "sheets.googleapis.com",
-    "storage.googleapis.com",
     "vision.googleapis.com",
   ]
 

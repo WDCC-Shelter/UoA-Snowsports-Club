@@ -1,12 +1,14 @@
-output "state_bucket" {
-  value = google_storage_bucket.tfstate.name
+output "state_buckets" {
+  value = { for env, ci in module.ci : env => ci.state_bucket }
 }
 
 output "github_variables" {
-  description = "Set these as repository variables in GitHub (Settings > Secrets and variables > Actions > Variables). None of them are secret."
-  value = {
-    GCP_WIF_PROVIDER = google_iam_workload_identity_pool_provider.github.name
-    GCP_PLAN_SA      = google_service_account.plan.email
-    GCP_APPLY_SA     = google_service_account.apply.email
-  }
+  description = "Set these as repository variables in GitHub (Settings > Secrets and variables > Actions > Variables). None of them are secret. envs/shared uses the PROD ones."
+  value = merge([
+    for env, ci in module.ci : {
+      "GCP_WIF_PROVIDER_${upper(env)}" = ci.wif_provider
+      "GCP_PLAN_SA_${upper(env)}"      = ci.plan_service_account
+      "GCP_APPLY_SA_${upper(env)}"     = ci.apply_service_account
+    }
+  ]...)
 }

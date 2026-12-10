@@ -23,7 +23,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [shared, staging, prod]
+        # Each GCP project has its own CI identities (the projects are in
+        # different Google Cloud orgs). envs/shared uses prod's.
+        include:
+          - env: shared
+            project: PROD
+          - env: staging
+            project: STAGING
+          - env: prod
+            project: PROD
     defaults:
       run:
         working-directory: infra/envs/${{ matrix.env }}
@@ -32,8 +40,8 @@ jobs:
 
       - uses: ./.github/ci-actions/terraform-setup
         with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_PLAN_SA }}
+          workload_identity_provider: ${{ vars[format('GCP_WIF_PROVIDER_{0}', matrix.project)] }}
+          service_account: ${{ vars[format('GCP_PLAN_SA_{0}', matrix.project)] }}
 
       - run: terraform init -input=false
 

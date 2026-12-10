@@ -1,21 +1,83 @@
-# Keyless auth from GitHub Actions to GCP via Workload Identity Federation.
+# Everything CI needs to run Terraform against ONE project, self-contained in
+# that project. The two club projects live in different Google Cloud
+# organizations, and each org's domain-restricted-sharing policy rejects
+# service accounts from the other, so identities can't be shared.
 #
-# Two service accounts:
-#   terraform-plan  - read-only. Any workflow in this repo (PR plans and the
-#                     weekly drift check) can use it.
-#   terraform-apply - owner on managed projects. Only jobs running in the
-#                     protected `infra-apply` GitHub environment can use it.
+#   terraform-plan  - read-only. Any workflow in the repo (PR plans, drift).
+#   terraform-apply - owner. Only jobs in the protected `infra-apply`
+#                     GitHub environment.
+
+locals {
+  apis = [
+    "cloudresourcemanager.googleapis.com",
+    "iam.googleapis.com",
+    "iamcredentials.googleapis.com",
+    "serviceusage.googleapis.com",
+    "storage.googleapis.com",
+    "sts.googleapis.com",
+  ]
+
+  plan_roles = [
+    "roles/viewer",
+    "roles/iam.securityReviewer",
+    "roles/firebaserules.viewer",
+    "roles/serviceusage.serviceUsageConsumer",
+  ]
+}
+
+resource "google_project_service" "this" {
+  for_each = toset(local.apis)
+
+  project            = var.project_id
+  service            = each.value
+  disable_on_destroy = false
+}
+
+# --- State bucket --------------------------------------------------------------
+
+resource "google_storage_bucket" "tfstate" {
+  project  = var.project_id
+  name     = var.state_bucket_name
+  location = var.state_bucket_location
+
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+
+  versioning {
+    enabled = true
+  }
+
+  # Keep plenty of old state versions so a bad apply can be rolled back,
+  # but don't keep them forever.
+  lifecycle_rule {
+    condition {
+      num_newer_versions = 50
+      with_state         = "ARCHIVED"
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  depends_on = [google_project_service.this]
+}
+
+# --- Workload Identity Federation ---------------------------------------------
 
 resource "google_iam_workload_identity_pool" "github" {
-  project                   = var.state_project_id
+  project                   = var.project_id
   workload_identity_pool_id = "github"
   display_name              = "GitHub Actions"
 
-  depends_on = [google_project_service.bootstrap]
+  depends_on = [google_project_service.this]
 }
 
 resource "google_iam_workload_identity_pool_provider" "github" {
-  project                            = var.state_project_id
+  project                            = var.project_id
   workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "github-actions"
   display_name                       = "GitHub Actions OIDC"
@@ -37,14 +99,16 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   }
 }
 
+# --- Service accounts ------------------------------------------------------------
+
 resource "google_service_account" "plan" {
-  project      = var.state_project_id
+  project      = var.project_id
   account_id   = "terraform-plan"
   display_name = "Terraform plan (GitHub Actions, read-only)"
 }
 
 resource "google_service_account" "apply" {
-  project      = var.state_project_id
+  project      = var.project_id
   account_id   = "terraform-apply"
   display_name = "Terraform apply (GitHub Actions, protected environment)"
 }
@@ -61,42 +125,22 @@ resource "google_service_account_iam_member" "apply_wif" {
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.environment/${var.apply_environment}"
 }
 
-# --- Access to managed projects ---------------------------------------------
-
-locals {
-  plan_project_roles = [
-    "roles/viewer",
-    "roles/iam.securityReviewer",
-    "roles/firebaserules.viewer",
-    "roles/serviceusage.serviceUsageConsumer",
-  ]
-
-  plan_bindings = {
-    for pair in setproduct(keys(var.managed_project_ids), local.plan_project_roles) :
-    "${pair[0]}/${pair[1]}" => { project = var.managed_project_ids[pair[0]], role = pair[1] }
-  }
-}
-
 resource "google_project_iam_member" "plan" {
-  for_each = local.plan_bindings
+  for_each = toset(local.plan_roles)
 
-  project = each.value.project
-  role    = each.value.role
+  project = var.project_id
+  role    = each.value
   member  = google_service_account.plan.member
 }
 
-# Owner is broad, but Terraform needs to manage IAM, APIs and Firebase across
-# the project, and the account can only be used behind a reviewer-gated
+# Owner is broad, but Terraform manages IAM, APIs and Firebase across the
+# project, and the account is only usable behind a reviewer-gated
 # GitHub environment.
 resource "google_project_iam_member" "apply" {
-  for_each = var.managed_project_ids
-
-  project = each.value
+  project = var.project_id
   role    = "roles/owner"
   member  = google_service_account.apply.member
 }
-
-# --- Access to state -------------------------------------------------------
 
 # Plans run with -lock=false, so read access is enough.
 resource "google_storage_bucket_iam_member" "plan_state" {

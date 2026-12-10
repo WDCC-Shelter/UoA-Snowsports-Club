@@ -9,7 +9,7 @@ exists, where it is and how it's connected.
 ```
 infra/
   .terraform-version   Pinned Terraform version (CI reads this; use tfenv or mise locally)
-  bootstrap/           State bucket + keyless CI identities. Applied by hand, rarely.
+  bootstrap/           State buckets + keyless CI identities, one set per project. Applied by hand, rarely.
   modules/             One module per area, used by the roots below
   envs/
     shared/            Not split by environment: OCI server, Cloudflare, GitHub
@@ -17,8 +17,26 @@ infra/
     prod/              GCP/Firebase project uasc-prod
 ```
 
-Each root under `envs/` has its own state in the GCS bucket
-`uasc-prod-tfstate` (prefix `envs/<name>`). Workspaces are not used.
+Each root has its own state. Workspaces are not used.
+
+| Root | State |
+| --- | --- |
+| `bootstrap` | `gs://uasc-prod-tfstate/bootstrap` |
+| `envs/shared` | `gs://uasc-prod-tfstate/envs/shared` |
+| `envs/prod` | `gs://uasc-prod-tfstate/envs/prod` |
+| `envs/staging` | `gs://uasc-ceebc-tfstate/envs/staging` |
+
+### Why staging and prod have separate CI identities
+
+`uasc-ceebc` (staging) and `uasc-prod` sit in **different Google Cloud
+organizations**. Each organization has a domain-restricted-sharing policy
+(`iam.allowedPolicyMemberDomains`) that rejects members from the other, so a
+service account in one project can't be granted roles in the other. Each
+project therefore has its own Workload Identity pool, its own
+`terraform-plan`/`terraform-apply` service accounts and its own state bucket,
+all created by `bootstrap/ci-project`. If both projects ever end up in the
+same organization this could be collapsed into one, but it doesn't need to
+be.
 
 ### Stateful resources are protected
 
@@ -78,38 +96,41 @@ applied the blocks do nothing, and they can be deleted.
 | `infra-drift.yml` | Weekly, plus manual | `plan -detailed-exitcode`. Fails on drift or expired credentials |
 
 CI authenticates to GCP with Workload Identity Federation, so there are no
-GCP keys in GitHub. The read-only `terraform-plan` service account is used
-for plans. The `terraform-apply` service account (owner on both projects)
-can only be used by jobs in the `infra-apply` environment.
+GCP keys in GitHub. Each project's read-only `terraform-plan` service account
+is used for plans. Its `terraform-apply` service account (owner on that
+project) can only be used by jobs in the `infra-apply` environment.
 
 Repository **variables** (not secrets) used by CI, all from
-`terraform output github_variables` in `bootstrap/`:
+`terraform output github_variables` in `bootstrap/`. `envs/shared` uses
+the `_PROD` set.
 
-- `GCP_WIF_PROVIDER`
-- `GCP_PLAN_SA`
-- `GCP_APPLY_SA`
+- `GCP_WIF_PROVIDER_PROD`, `GCP_PLAN_SA_PROD`, `GCP_APPLY_SA_PROD`
+- `GCP_WIF_PROVIDER_STAGING`, `GCP_PLAN_SA_STAGING`, `GCP_APPLY_SA_STAGING`
 
 ## First-time bootstrap
 
-Only needed once, or after losing the GCP project.
+Already done (December 2026). Only needed again after losing a project or
+its state bucket.
 
 1. Install the pinned Terraform version: `tfenv install` or `mise install`,
    run in `infra/`.
 2. `gcloud auth application-default login` with an account that is owner on
    `uasc-prod` and `uasc-ceebc`.
-3. Apply bootstrap with local state:
+3. Apply bootstrap with local state. Comment out the `backend` block in
+   `bootstrap/backend.tf` first, because the bucket it points at doesn't
+   exist yet:
    ```bash
    cd infra/bootstrap
    terraform init
    terraform apply
    ```
 4. Move the bootstrap state into the bucket it just created. Uncomment the
-   block in `bootstrap/backend.tf`, then:
+   block again, then:
    ```bash
    terraform init -migrate-state
    rm -f terraform.tfstate terraform.tfstate.backup
    ```
-5. Set the three repository variables from
+5. Set the six repository variables from
    `terraform output github_variables`.
 6. In GitHub, create the environment `infra-apply` (Settings > Environments)
    with yourself as a required reviewer and deployments limited to `master`.

@@ -9,12 +9,9 @@ import {
     "firebaserules.googleapis.com",
     "firebasestorage.googleapis.com",
     "firestore.googleapis.com",
-    "iam.googleapis.com",
-    "iamcredentials.googleapis.com",
     "identitytoolkit.googleapis.com",
     "securetoken.googleapis.com",
     "sheets.googleapis.com",
-    "storage.googleapis.com",
     "vision.googleapis.com",
   ])
   to = module.firebase.google_project_service.this[each.value]

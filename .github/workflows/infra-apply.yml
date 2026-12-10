@@ -21,6 +21,11 @@ concurrency:
   group: infra-apply-${{ inputs.environment }}
   cancel-in-progress: false
 
+env:
+  # Each GCP project has its own CI identities (the projects are in different
+  # Google Cloud orgs). envs/shared uses prod's.
+  PROJECT: ${{ inputs.environment == 'staging' && 'STAGING' || 'PROD' }}
+
 jobs:
   plan:
     name: Plan (${{ inputs.environment }})
@@ -33,8 +38,8 @@ jobs:
 
       - uses: ./.github/ci-actions/terraform-setup
         with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_PLAN_SA }}
+          workload_identity_provider: ${{ vars[format('GCP_WIF_PROVIDER_{0}', env.PROJECT)] }}
+          service_account: ${{ vars[format('GCP_PLAN_SA_{0}', env.PROJECT)] }}
 
       - run: terraform init -input=false
 
@@ -66,8 +71,8 @@ jobs:
 
       - uses: ./.github/ci-actions/terraform-setup
         with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_APPLY_SA }}
+          workload_identity_provider: ${{ vars[format('GCP_WIF_PROVIDER_{0}', env.PROJECT)] }}
+          service_account: ${{ vars[format('GCP_APPLY_SA_{0}', env.PROJECT)] }}
 
       - run: terraform init -input=false
 

@@ -1,20 +1,13 @@
-variable "state_project_id" {
-  description = "Project that owns the Terraform state bucket and the Workload Identity pool."
-  type        = string
-}
-
-variable "managed_project_ids" {
-  description = "Projects Terraform manages, keyed by environment name. CI service accounts get roles in each."
-  type        = map(string)
-}
-
-variable "state_bucket_name" {
-  description = "Globally unique name of the GCS bucket holding Terraform state."
-  type        = string
+variable "projects" {
+  description = "GCP projects Terraform manages, keyed by environment name. Each gets its own state bucket and CI identities."
+  type = map(object({
+    project_id        = string
+    state_bucket_name = string
+  }))
 }
 
 variable "state_bucket_location" {
-  description = "Location of the state bucket."
+  description = "Location of the state buckets."
   type        = string
 }
 
@@ -24,7 +17,7 @@ variable "github_repository_id" {
 }
 
 variable "apply_environment" {
-  description = "GitHub Actions environment whose jobs may impersonate the apply service account. Protect it with required reviewers."
+  description = "GitHub Actions environment whose jobs may impersonate the apply service accounts. Protect it with required reviewers."
   type        = string
   default     = "infra-apply"
 }

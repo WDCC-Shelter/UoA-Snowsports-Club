@@ -1,6 +1,6 @@
 terraform {
   backend "gcs" {
-    bucket = "uasc-prod-tfstate"
+    bucket = "uasc-ceebc-tfstate"
     prefix = "envs/staging"
   }
 }

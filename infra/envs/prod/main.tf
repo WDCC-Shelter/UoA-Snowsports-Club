@@ -44,18 +44,4 @@ module "firebase" {
       "roles/storage.admin",
     ]
   }
-
-  # Prod client deploys to Cloudflare Pages now; this account looks unused.
-  # Kept as-is until confirmed, then it can be deleted.
-  deploy_service_account = {
-    account_id   = "github-action-uasc-prod"
-    display_name = "github-action-uasc-prod"
-    description  = "Deploys the client to production for UASC"
-    roles = [
-      "roles/firebaseauth.admin",
-      "roles/firebasehosting.admin",
-      "roles/run.viewer",
-      "roles/serviceusage.apiKeysViewer",
-    ]
-  }
 }

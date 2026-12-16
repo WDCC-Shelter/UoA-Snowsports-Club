@@ -64,11 +64,6 @@ import {
 }
 
 import {
-  to = module.firebase.google_service_account.this["deploy"]
-  id = "projects/uasc-prod/serviceAccounts/github-action-uasc-prod@uasc-prod.iam.gserviceaccount.com"
-}
-
-import {
   for_each = toset([
     "roles/firebase.sdkAdminServiceAgent",
     "roles/firebaseauth.admin",
@@ -77,15 +72,4 @@ import {
   ])
   to = module.firebase.google_project_iam_member.service_accounts["server/${each.value}"]
   id = "uasc-prod ${each.value} serviceAccount:firebase-adminsdk-7bnao@uasc-prod.iam.gserviceaccount.com"
-}
-
-import {
-  for_each = toset([
-    "roles/firebaseauth.admin",
-    "roles/firebasehosting.admin",
-    "roles/run.viewer",
-    "roles/serviceusage.apiKeysViewer",
-  ])
-  to = module.firebase.google_project_iam_member.service_accounts["deploy/${each.value}"]
-  id = "uasc-prod ${each.value} serviceAccount:github-action-uasc-prod@uasc-prod.iam.gserviceaccount.com"
 }

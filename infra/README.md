@@ -56,7 +56,7 @@ work out why rather than removing the guard.
 | Web app | `react-frontend` | `UASC-PROD` |
 | Hosting site | `uasc-ceebc` (staging client) | `uasc-prod` (unused; prod is on Cloudflare Pages) |
 | Server service account | `firebase-adminsdk-jmorn` | `firebase-adminsdk-7bnao` |
-| Hosting deploy service account | `github-action-613625583` | `github-action-uasc-prod` (probably unused) |
+| Hosting deploy service account | `github-action-613625583` | none (prod deploys to Cloudflare Pages; `github-action-uasc-prod` exists but is left out of Terraform) |
 
 Plus the APIs the app relies on (Vision, Sheets, Firebase, etc.), and the
 project roles of the two service accounts.

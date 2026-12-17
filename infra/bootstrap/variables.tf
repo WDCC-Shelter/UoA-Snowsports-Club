@@ -21,3 +21,19 @@ variable "apply_environment" {
   type        = string
   default     = "infra-apply"
 }
+
+variable "oci_tenancy_ocid" {
+  description = "Oracle Cloud tenancy that hosts the API server VMs."
+  type        = string
+}
+
+variable "oci_region" {
+  description = "Oracle Cloud home region (identity resources are managed there)."
+  type        = string
+}
+
+variable "oci_ci_user_email" {
+  description = "Email for the OCI CI users, required by the identity domain when they're created. Only needed then: pass it with TF_VAR_oci_ci_user_email, it isn't committed."
+  type        = string
+  default     = null
+}

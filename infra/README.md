@@ -9,12 +9,12 @@ exists, where it is and how it's connected.
 ```
 infra/
   .terraform-version   Pinned Terraform version (CI reads this; use tfenv or mise locally)
-  bootstrap/           State buckets + keyless CI identities, one set per project. Applied by hand, rarely.
+  bootstrap/           State buckets + CI identities (GCP per project, one OCI pair). Applied by hand, rarely.
   modules/             One module per area, used by the roots below
   envs/
-    shared/            Not split by environment: OCI server, Cloudflare, GitHub
-    staging/           GCP/Firebase project uasc-ceebc
-    prod/              GCP/Firebase project uasc-prod
+    shared/            Not split by environment: Cloudflare, GitHub
+    staging/           GCP/Firebase project uasc-ceebc + the staging server VM on Oracle Cloud
+    prod/              GCP/Firebase project uasc-prod + the prod server VM on Oracle Cloud
 ```
 
 Each root has its own state. Workspaces are not used.
@@ -40,7 +40,7 @@ be.
 
 ### Stateful resources are protected
 
-Firestore, Storage buckets, the state bucket, the OCI instance and its IP use
+Firestore, Storage buckets, the state bucket, the OCI VMs and their VCNs use
 `prevent_destroy`. If a plan ever wants to replace one of these, stop and
 work out why rather than removing the guard.
 
@@ -87,6 +87,39 @@ in practice nothing notices.
 `envs/*/imports.tf` records how the existing resources were adopted. Once
 applied the blocks do nothing, and they can be deleted.
 
+### Oracle Cloud server (`modules/oci-server`, used by `envs/staging` and `envs/prod`)
+
+The Express API runs in Docker on one free-tier VM per environment, all in
+one Oracle Cloud tenancy (region `ap-sydney-1`, root compartment). Each VM
+has its own VCN, created by the console's "create instance" quick action.
+
+| | Staging | Prod |
+| --- | --- | --- |
+| VM | `UASC Staging` | `UASC Production` |
+| Shape | `VM.Standard.E2.1.Micro` (1 OCPU, 1 GB), Ubuntu 24.04 | same |
+| Public IP | ephemeral | ephemeral |
+| Open TCP ports | 22, 80, 443 | 22, 443 |
+| GitHub environment | `server-staging` | `server-production` |
+
+`terraform output -raw server_public_ip` prints the IP, which must match the
+`SERVER_HOST` secret of that GitHub environment (and the API's DNS record).
+The IPs are kept out of this public repo because `SERVER_HOST` is a secret;
+the output is marked sensitive for the same reason.
+
+**The public IPs are ephemeral, not reserved.** They survive reboots and
+stops, but if a VM is ever recreated it gets a new IP, and `SERVER_HOST` and
+DNS must be updated. That's also why the VMs have `prevent_destroy`.
+Switching to a reserved IP would change the IP once, so it's left as is.
+
+**The VMs are set up by hand / by the `setup-host` workflow, not by
+Terraform.** `modules/oci-server/cloud-init.yaml` repeats what `setup-host`
+does, but it only runs if a VM is created from scratch. Terraform ignores it
+on the existing VMs. Nothing on a VM needs keeping: data is in Firestore,
+and `server/.env` is rewritten on every deploy.
+
+`envs/*/ssh_authorized_keys.pub` are the **public** keys installed on each
+VM. The private keys are the `SERVER_SSH_KEY` secrets.
+
 ## CI
 
 | Workflow | When | What |
@@ -96,7 +129,9 @@ applied the blocks do nothing, and they can be deleted.
 | `infra-drift.yml` | Weekly, plus manual | `plan -detailed-exitcode`. Fails on drift or expired credentials |
 
 CI authenticates to GCP with Workload Identity Federation, so there are no
-GCP keys in GitHub. Each project's read-only `terraform-plan` service account
+GCP keys in GitHub. Oracle Cloud has no equivalent for GitHub Actions, so
+it uses API signing keys for two OCI users, `terraform-plan` (read
+everything) and `terraform-apply` (manage everything). Each project's read-only `terraform-plan` service account
 is used for plans. Its `terraform-apply` service account (owner on that
 project) can only be used by jobs in the `infra-apply` environment.
 
@@ -106,6 +141,29 @@ the `_PROD` set.
 
 - `GCP_WIF_PROVIDER_PROD`, `GCP_PLAN_SA_PROD`, `GCP_APPLY_SA_PROD`
 - `GCP_WIF_PROVIDER_STAGING`, `GCP_PLAN_SA_STAGING`, `GCP_APPLY_SA_STAGING`
+- `OCI_TENANCY_OCID`, `OCI_REGION`
+- `OCI_PLAN_USER_OCID`, `OCI_PLAN_FINGERPRINT`, `OCI_APPLY_USER_OCID`, `OCI_APPLY_FINGERPRINT`
+
+And two **secrets**, the OCI private keys:
+
+- `OCI_PLAN_PRIVATE_KEY`, a repository secret
+- `OCI_APPLY_PRIVATE_KEY`, an environment secret on `infra-apply`, so only
+  approved apply runs can read it
+
+### Rotating the Oracle CI keys
+
+OCI API keys don't expire, but rotate them if one may have leaked:
+
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /tmp/terraform-plan.pem
+openssl pkey -in /tmp/terraform-plan.pem -pubout -out infra/bootstrap/oci-keys/terraform-plan.pub.pem
+cd infra/bootstrap && terraform apply   # replaces the API key
+gh secret set OCI_PLAN_PRIVATE_KEY < /tmp/terraform-plan.pem
+gh variable set OCI_PLAN_FINGERPRINT --body "$(terraform output -json github_variables | jq -r .OCI_PLAN_FINGERPRINT)"
+rm /tmp/terraform-plan.pem
+```
+
+For `apply`, use `gh secret set OCI_APPLY_PRIVATE_KEY --env infra-apply`.
 
 ## First-time bootstrap
 
@@ -115,7 +173,12 @@ its state bucket.
 1. Install the pinned Terraform version: `tfenv install` or `mise install`,
    run in `infra/`.
 2. `gcloud auth application-default login` with an account that is owner on
-   `uasc-prod` and `uasc-ceebc`.
+   `uasc-prod` and `uasc-ceebc`, and `oci setup bootstrap --region ap-sydney-1`
+   with an Oracle Cloud administrator.
+   Generate the two OCI CI keys as in "Rotating the Oracle CI keys" (keep
+   the private halves for step 5).
+   The OCI identity domain needs an email for the CI users; pass one with
+   `export TF_VAR_oci_ci_user_email=...` (it's only used when creating them).
 3. Apply bootstrap with local state. Comment out the `backend` block in
    `bootstrap/backend.tf` first, because the bucket it points at doesn't
    exist yet:
@@ -130,8 +193,8 @@ its state bucket.
    terraform init -migrate-state
    rm -f terraform.tfstate terraform.tfstate.backup
    ```
-5. Set the six repository variables from
-   `terraform output github_variables`.
+5. Set the repository variables from `terraform output github_variables`,
+   and the two `OCI_*_PRIVATE_KEY` secrets.
 6. In GitHub, create the environment `infra-apply` (Settings > Environments)
    with yourself as a required reviewer and deployments limited to `master`.
    A later PR moves this into Terraform.

@@ -17,3 +17,9 @@ provider "google-beta" {
   user_project_override = true
   billing_project       = var.project_id
 }
+
+# Credentials come from ~/.oci/config locally, and from OCI_* environment
+# variables in CI (see .github/ci-actions/terraform-setup).
+provider "oci" {
+  region = var.oci_region
+}

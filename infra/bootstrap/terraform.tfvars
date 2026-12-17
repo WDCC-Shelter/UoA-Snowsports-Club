@@ -14,3 +14,6 @@ state_bucket_location = "AUSTRALIA-SOUTHEAST1"
 
 # WDCC-Shelter/UoA-Snowsports-Club
 github_repository_id = "1065266108"
+
+oci_tenancy_ocid = "ocid1.tenancy.oc1..aaaaaaaa5miimymjujg4xwtcwgtagl4hwyie3ftc7z22kem63xtemhmbxw6a"
+oci_region       = "ap-sydney-1"

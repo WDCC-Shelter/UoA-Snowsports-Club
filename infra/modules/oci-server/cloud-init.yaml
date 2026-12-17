@@ -1,0 +1,13 @@
+#cloud-config
+# First-boot setup for a fresh server VM. Mirrors .github/cd-actions/setup-host:
+# Docker + compose + buildx, and root SSH login with the same key as `ubuntu`
+# (the deploy workflows SSH in as SERVER_USERNAME).
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - docker-buildx
+runcmd:
+  - usermod -aG docker ubuntu
+  - sed -i 's/^.*command=.*Please login as the user \\"ubuntu\\".*ssh-rsa/ssh-rsa/' /root/.ssh/authorized_keys
+  - systemctl enable --now docker

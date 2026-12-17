@@ -10,5 +10,9 @@ terraform {
       source  = "hashicorp/google-beta"
       version = "8.12.0"
     }
+    oci = {
+      source  = "oracle/oci"
+      version = "9.16.0"
+    }
   }
 }

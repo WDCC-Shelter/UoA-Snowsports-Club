@@ -32,6 +32,13 @@ jobs:
             project: STAGING
           - env: prod
             project: PROD
+    # Oracle Cloud API key for the server VMs (see infra/bootstrap/oci-ci.tf).
+    env:
+      OCI_TENANCY_OCID: ${{ vars.OCI_TENANCY_OCID }}
+      OCI_REGION: ${{ vars.OCI_REGION }}
+      OCI_USER_OCID: ${{ vars.OCI_PLAN_USER_OCID }}
+      OCI_FINGERPRINT: ${{ vars.OCI_PLAN_FINGERPRINT }}
+      OCI_PRIVATE_KEY: ${{ secrets.OCI_PLAN_PRIVATE_KEY }}
     defaults:
       run:
         working-directory: infra/envs/${{ matrix.env }}

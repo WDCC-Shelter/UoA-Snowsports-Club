@@ -30,6 +30,13 @@ jobs:
   plan:
     name: Plan (${{ inputs.environment }})
     runs-on: ubuntu-latest
+    # Oracle Cloud API key for the server VMs (see infra/bootstrap/oci-ci.tf).
+    env:
+      OCI_TENANCY_OCID: ${{ vars.OCI_TENANCY_OCID }}
+      OCI_REGION: ${{ vars.OCI_REGION }}
+      OCI_USER_OCID: ${{ vars.OCI_PLAN_USER_OCID }}
+      OCI_FINGERPRINT: ${{ vars.OCI_PLAN_FINGERPRINT }}
+      OCI_PRIVATE_KEY: ${{ secrets.OCI_PLAN_PRIVATE_KEY }}
     defaults:
       run:
         working-directory: infra/envs/${{ inputs.environment }}
@@ -63,6 +70,14 @@ jobs:
     needs: [plan]
     runs-on: ubuntu-latest
     environment: infra-apply
+    # Oracle Cloud API key for the server VMs (see infra/bootstrap/oci-ci.tf).
+    env:
+      OCI_TENANCY_OCID: ${{ vars.OCI_TENANCY_OCID }}
+      OCI_REGION: ${{ vars.OCI_REGION }}
+      OCI_USER_OCID: ${{ vars.OCI_APPLY_USER_OCID }}
+      OCI_FINGERPRINT: ${{ vars.OCI_APPLY_FINGERPRINT }}
+      # Environment secret on infra-apply, so only approved runs can read it.
+      OCI_PRIVATE_KEY: ${{ secrets.OCI_APPLY_PRIVATE_KEY }}
     defaults:
       run:
         working-directory: infra/envs/${{ inputs.environment }}
